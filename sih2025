@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rakshak: Your Campus Guardian</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Firebase Libraries -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, updateDoc, serverTimestamp, collection, getDocs, increment, arrayUnion, addDoc, query, where, orderBy, limit, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // --- App Initialization ---
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'rakshak-app-dev';
+        const firebaseConfig = {
+            apiKey: "AIzaSyD4dhChZ6wlT4sJbKMfcJEJ57zzYPYpbBM",
+            authDomain: "rakshak-live-app.firebaseapp.com",
+            projectId: "rakshak-live-app",
+            storageBucket: "rakshak-live-app.firebasestorage.app",
+            messagingSenderId: "180289612651",
+            appId: "1:180289612651:web:43a1e5167e439fc911ba2e",
+            measurementId: "G-N23L47QFVC"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        
+        window.rakshakApp = { auth, db, appId, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, doc, setDoc, getDoc, updateDoc, serverTimestamp, collection, getDocs, increment, arrayUnion, addDoc, query, where, orderBy, limit, onSnapshot };
+    </script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .hero-gradient { background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #334155 100%); }
+        .feature-card { background-color: #1e293b; border: 1px solid #334155; transition: transform 0.3s ease, box-shadow 0.3s ease; }
+        .feature-card:hover:not(.cursor-not-allowed) { transform: translateY(-8px); box-shadow: 0 10px 20px rgba(0, 0, 0, 0.4); }
+        .icon-glow { filter: drop-shadow(0 0 8px rgba(59, 130, 246, 0.6)); }
+        .modal-backdrop { transition: opacity 0.3s ease-in-out; }
+        .modal-content { transition: transform 0.3s ease-in-out, opacity 0.3s ease-in-out; }
+        .modal-open { overflow: hidden; }
+        .quiz-option { transition: background-color 0.2s; }
+        .quiz-option.correct { background-color: #22c55e !important; border-color: #16a34a !important; }
+        .quiz-option.incorrect { background-color: #ef4444 !important; border-color: #dc2626 !important; }
+        .ai-chat-bubble { max-width: 80%; }
+        .ai-chat-bubble.user { background-color: #2563eb; color: white; }
+        .ai-chat-bubble.bot { background-color: #334155; color: #e2e8f0; }
+        .badge { transition: transform 0.2s ease; }
+        .badge:hover { transform: scale(1.1); }
+        .alert-banner { animation: slideDown 0.5s ease-out forwards; }
+        @keyframes slideDown { from { opacity: 0; transform: translateY(-100%); } to { opacity: 1; transform: translateY(0); } }
+        .hazard-dome-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+        .grid-cell { aspect-ratio: 1/1; background-color: #334155; border-radius: 4px; transition: background-color 0.2s; }
+        .grid-cell.path { background-color: #475569; }
+        .grid-cell.player { background-color: #3b82f6; }
+        .grid-cell.exit { background-color: #22c55e; }
+        .grid-cell.hazard { background-color: #ef4444; }
+        .grid-cell.clickable:hover { background-color: #4f46e5; cursor: pointer; }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-200">
+
+    <!-- Header -->
+    <header id="main-header" class="bg-slate-900/80 backdrop-blur-sm sticky top-0 z-50 border-b border-slate-700">
+        <nav class="container mx-auto px-6 py-4 flex justify-between items-center">
+            <div class="text-2xl font-bold text-white flex items-center">
+                <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-blue-400 mr-2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+                Rakshak
+            </div>
+            <div class="hidden md:flex items-center space-x-8">
+                <a href="#features" class="hover:text-blue-400 transition-colors">Features</a>
+                <a href="#solution" class="hover:text-blue-400 transition-colors">Our Solution</a>
+                <a href="#stakeholders" class="hover:text-blue-400 transition-colors">For Who?</a>
+            </div>
+            <div id="auth-buttons" class="flex items-center gap-4">
+                 <button id="student-login-btn" class="text-white font-semibold hover:text-blue-400 transition-colors">Student Login</button>
+                 <button id="admin-login-btn" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-5 py-2 rounded-lg transition-transform transform hover:scale-105">Admin Login</button>
+            </div>
+             <div id="user-info" class="hidden items-center gap-4">
+                <span id="user-email" class="text-sm text-slate-300"></span>
+                <button id="logout-btn" class="bg-red-600 hover:bg-red-700 text-white font-semibold px-5 py-2 rounded-lg">Logout</button>
+            </div>
+        </nav>
+    </header>
+    
+    <!-- This is a global container for the alert banner -->
+    <div id="alert-banner-container" class="sticky top-0 z-40"></div>
+
+    <!-- Main Content Area -->
+    <div id="main-content">
+        <!-- Landing Page Content -->
+        <main class="hero-gradient"><section class="container mx-auto px-6 py-24 text-center"><h1 class="text-4xl md:text-6xl font-extrabold text-white leading-tight">From Awareness to Action.</h1><p class="mt-4 text-lg md:text-xl text-slate-300 max-w-3xl mx-auto">Rakshak is a digital fortress for Indian schools, transforming disaster preparedness from a manual checklist into an engaging, life-saving skill for every student and staff member.</p><div class="mt-8 flex justify-center gap-4"><a href="#features" class="bg-white text-slate-900 font-bold px-8 py-3 rounded-lg hover:bg-slate-200 transition-transform transform hover:scale-105">Explore Features</a><button id="request-demo-btn" class="bg-slate-700/50 text-white font-semibold px-8 py-3 rounded-lg hover:bg-slate-600/50 transition-transform transform hover:scale-105 border border-slate-600">Request a Demo</button></div></section></main>
+        <section id="solution" class="py-20 bg-slate-900"><div class="container mx-auto px-6 text-center"><h2 class="text-3xl font-bold text-white mb-4">The Gap Between Policy and Preparedness</h2><p class="max-w-4xl mx-auto text-slate-400 mb-12">Paper guidelines and infrequent drills aren't enough to build true resilience. In a crisis, muscle memory and clear protocols save lives. Rakshak bridges this gap by making disaster education interactive, region-specific, and accessible to all.</p></div><div id="features" class="container mx-auto px-6"><h2 class="text-3xl font-bold text-white text-center mb-12">The Rakshak Digital Ecosystem</h2><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8"><div class="feature-card p-6 rounded-xl"><div class="flex items-center justify-center h-16 w-16 rounded-full bg-blue-900/50 mb-4"><i data-lucide="brain-circuit" class="w-8 h-8 text-blue-400 icon-glow"></i></div><h3 class="text-xl font-bold text-white mb-2">AI Safety Advisor</h3><p class="text-slate-400">Your on-demand disaster expert. Ask any safety question and get instant, reliable answers backed by verified sources from the web.</p></div><div class="feature-card p-6 rounded-xl"><div class="flex items-center justify-center h-16 w-16 rounded-full bg-blue-900/50 mb-4"><i data-lucide="swords" class="w-8 h-8 text-blue-400 icon-glow"></i></div><h3 class="text-xl font-bold text-white mb-2">The Training Ground</h3><p class="text-slate-400">Gamified learning "missions" instead of boring modules. Students earn points and badges, competing to become the "Campus Champion" of safety.</p></div><div class="feature-card p-6 rounded-xl"><div class="flex items-center justify-center h-16 w-16 rounded-full bg-blue-900/50 mb-4"><i data-lucide="shield-alert" class="w-8 h-8 text-blue-400 icon-glow"></i></div><h3 class="text-xl font-bold text-white mb-2">The Hazard Dome</h3><p class="text-slate-400">An advanced virtual drill simulator. Participate in realistic, timed scenarios on a 2D map of a school, guiding an avatar to safety.</p></div><div class="feature-card p-6 rounded-xl"><div class="flex items-center justify-center h-16 w-16 rounded-full bg-blue-900/50 mb-4"><i data-lucide="siren" class="w-8 h-8 text-blue-400 icon-glow"></i></div><h3 class="text-xl font-bold text-white mb-2">The S.O.S. Beacon</h3><p class="text-slate-400">A one-touch emergency toolkit. Instantly notify admin and parents with an "I Am Safe" broadcast, access an offline resource vault.</p></div><div class="feature-card p-6 rounded-xl"><div class="flex items-center justify-center h-16 w-16 rounded-full bg-blue-900/50 mb-4"><i data-lucide="layout-dashboard" class="w-8 h-8 text-blue-400 icon-glow"></i></div><h3 class="text-xl font-bold text-white mb-2">The Command Center</h3><p class="text-slate-400">The administrator's dashboard. Track real-time preparedness scores, monitor drill participation, and manage emergency communications.</p></div><div class="feature-card p-6 rounded-xl"><div class="flex items-center justify-center h-16 w-16 rounded-full bg-blue-900/50 mb-4"><i data-lucide="users" class="w-8 h-8 text-blue-400 icon-glow"></i></div><h3 class="text-xl font-bold text-white mb-2">Community Shield</h3><p class="text-slate-400">Connects the school's preparedness plan with local disaster response teams for a truly integrated community safety net.</p></div></div></div></section>
+        <section id="stakeholders" class="py-20 bg-slate-900/70">
+            <div class="container mx-auto px-6">
+                <h2 class="text-3xl font-bold text-white text-center mb-12">Built for the Entire Educational Community
+                </h2>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 text-center">
+                    <div class="bg-slate-800 p-6 rounded-lg"><i data-lucide="graduation-cap"
+                            class="w-12 h-12 text-blue-400 mx-auto mb-4"></i>
+                        <h4 class="text-lg font-semibold text-white">Students</h4>
+                        <p class="text-slate-400 text-sm">Learn life-saving skills through fun, game-like challenges.
+                        </p>
+                    </div>
+                    <div class="bg-slate-800 p-6 rounded-lg"><i data-lucide="briefcase"
+                            class="w-12 h-12 text-blue-400 mx-auto mb-4"></i>
+                        <h4 class="text-lg font-semibold text-white">Teachers & Staff</h4>
+                        <p class="text-slate-400 text-sm">Lead with confidence, knowing protocols are clear.</p>
+                    </div>
+                    <div class="bg-slate-800 p-6 rounded-lg"><i data-lucide="school"
+                            class="w-12 h-12 text-blue-400 mx-auto mb-4"></i>
+                        <h4 class="text-lg font-semibold text-white">Administrators</h4>
+                        <p class="text-slate-400 text-sm">Gain a real-time, data-driven view of readiness.</p>
+                    </div>
+                    <div class="bg-slate-800 p-6 rounded-lg"><i data-lucide="heart-handshake"
+                            class="w-12 h-12 text-blue-400 mx-auto mb-4"></i>
+                        <h4 class="text-lg font-semibold text-white">Parents & Guardians</h4>
+                        <p class="text-slate-400 text-sm">Stay informed and gain peace of mind.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <footer class="bg-slate-900 border-t border-slate-700"><div class="container mx-auto px-6 py-8 text-center text-slate-400"><p>&copy; 2025 Rakshak Initiative. Forging a Safer Future for India's Students.</p></div></footer>
+    </div>
+
+    <!-- Student Dashboard (Initially Hidden) -->
+    <div id="student-dashboard" class="hidden">
+        <div class="container mx-auto px-6 py-12">
+            <div id="dashboard-welcome" class="flex flex-col md:flex-row justify-between items-start md:items-center mb-8"></div>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <div class="lg:col-span-1 bg-slate-800 p-6 rounded-xl border border-slate-700 space-y-6">
+                    <div id="student-profile-card"></div>
+                    <button id="edit-profile-btn" class="w-full bg-slate-600 hover:bg-slate-700 text-white font-bold py-3 rounded-lg flex items-center justify-center gap-2 transition-colors">
+                        <i data-lucide="pencil" class="w-4 h-4"></i> <span>Edit Profile</span>
+                    </button>
+                    <div id="live-hazard-report"></div>
+                    <div>
+                         <button id="ask-ai-btn" class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold py-4 rounded-lg flex items-center justify-center gap-2 transition-transform transform hover:scale-105">
+                            <i data-lucide="sparkles" class="w-5 h-5"></i> <span>Ask Rakshak AI</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="lg:col-span-2">
+                    <div class="border-b border-slate-700 mb-6">
+                        <nav id="student-dashboard-tabs" class="flex -mb-px space-x-6">
+                            <button data-tab="training-ground" class="dashboard-tab py-3 px-1 text-center font-semibold border-b-2 border-blue-500 text-white">Training Ground</button>
+                            <button data-tab="leaderboard" class="dashboard-tab py-3 px-1 text-center font-semibold border-b-2 border-transparent text-slate-400 hover:text-white">Leaderboard</button>
+                        </nav>
+                    </div>
+                    <div id="training-ground-content" class="tab-content space-y-6"></div>
+                    <div id="leaderboard-content" class="tab-content hidden"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Admin Dashboard (Initially Hidden) -->
+    <div id="admin-dashboard" class="hidden">
+        <div class="container mx-auto px-6 py-12">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-10">
+                <div><h1 class="text-3xl font-bold text-white">Admin Command Center</h1><p id="admin-school-name" class="text-slate-400">Loading school data...</p></div>
+            </div>
+            <!-- Main Content Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-5 gap-8">
+                 <!-- Left Column -->
+                <div class="lg:col-span-3 space-y-8">
+                    <!-- Student Engagement Table -->
+                    <div class="bg-slate-800 p-6 rounded-xl border border-slate-700">
+                        <h3 class="text-xl font-bold text-white mb-4">Student Engagement</h3>
+                        <div class="overflow-x-auto max-h-96">
+                            <table class="w-full text-left">
+                                <thead><tr class="border-b border-slate-600 sticky top-0 bg-slate-800"><th class="py-2 text-slate-400 font-semibold">Student Name</th><th class="py-2 text-slate-400 font-semibold">Fire Mission</th><th class="py-2 text-slate-400 font-semibold">Earthquake Mission</th></tr></thead>
+                                <tbody id="admin-student-table-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <!-- Right Column -->
+                <div class="lg:col-span-2 space-y-8">
+                    <!-- Mission Completion Chart -->
+                    <div class="bg-slate-800 p-6 rounded-xl border border-slate-700">
+                        <h3 class="text-xl font-bold text-white mb-4">Mission Completion Status</h3>
+                        <div class="chart-container" style="height: 300px; position: relative;">
+                             <canvas id="admin-preparedness-chart"></canvas>
+                        </div>
+                    </div>
+                    <!-- Broadcast Alert Panel -->
+                    <div class="bg-slate-800 p-6 rounded-xl border border-slate-700">
+                        <h3 class="text-xl font-bold text-white mb-4">Broadcast Campus Alert</h3>
+                        <form id="broadcast-alert-form">
+                            <textarea id="alert-message-input" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white mb-4" rows="3" placeholder="Type your alert message here..." required></textarea>
+                            <button type="submit" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3 rounded-lg flex items-center justify-center gap-2">
+                                <i data-lucide="siren"></i> Broadcast Alert
+                            </button>
+                            <p id="broadcast-feedback" class="text-green-400 text-sm text-center mt-3 h-5"></p>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Modals -->
+    <div id="login-modal" class="fixed inset-0 z-50 flex items-center justify-center hidden">
+        <div class="absolute inset-0 bg-black/70 modal-backdrop opacity-0" data-close-modal></div>
+        <div class="modal-content bg-slate-800 rounded-xl shadow-2xl w-full max-w-md mx-4 p-8 border border-slate-700 transform scale-95 opacity-0">
+            <div class="flex justify-between items-center">
+                <h2 id="modal-title" class="text-2xl font-bold text-white">User Portal</h2>
+                <button class="text-slate-400 hover:text-white" data-close-modal>&times;</button>
+            </div>
+            <div class="border-b border-slate-600 my-4">
+                <nav id="auth-tabs" class="flex -mb-px">
+                    <button id="login-tab" class="w-1/2 py-3 text-center font-semibold border-b-2 border-blue-500 text-white">Login</button>
+                    <button id="register-tab" class="w-1/2 py-3 text-center font-semibold border-b-2 border-transparent text-slate-400 hover:text-white">Register</button>
+                </nav>
+            </div>
+            <!-- Login Form -->
+            <form id="login-form">
+                <div class="mb-4"><label for="login-email" class="block text-sm font-medium text-slate-300 mb-2">Email</label><input type="email" id="login-email" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white" required placeholder="user@email.com"></div>
+                <div class="mb-6"><label for="login-password" class="block text-sm font-medium text-slate-300 mb-2">Password</label><input type="password" id="login-password" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white" required></div>
+                <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg">Secure Login</button>
+            </form>
+            <!-- Register Form -->
